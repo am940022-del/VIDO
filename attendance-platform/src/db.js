@@ -173,6 +173,19 @@ if (!db.prepare('PRAGMA table_info(records)').all().some((c) => c.name === 'excu
            ALTER TABLE records ADD COLUMN excuse_note TEXT;`);
 }
 
+/* «تم رصد الحصة»: يسجله المعلم عند الحفظ أو عند «لا يوجد غياب»، ليُعرف أن الحصة رُصدت حتى لو حضر الجميع */
+db.exec(`
+CREATE TABLE IF NOT EXISTS period_checks (
+  id            INTEGER PRIMARY KEY,
+  school_id     INTEGER NOT NULL REFERENCES schools(id) ON DELETE CASCADE,
+  section_id    INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+  date          TEXT NOT NULL,
+  period_number INTEGER NOT NULL,
+  teacher_name  TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (school_id, section_id, date, period_number)
+);`);
+
 /* name_match(name, query): بحث الأسماء العربية بالكلمات ومع اختلاف الهمزات (src/search.js) */
 const { nameMatches } = require('./search');
 db.function('name_match', { deterministic: true }, (name, q) => (nameMatches(name, q) ? 1 : 0));

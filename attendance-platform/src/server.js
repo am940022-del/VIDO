@@ -743,8 +743,10 @@ admin.get('/sections/:id/day', (req, res) => {
   const totals = { absent: 0, excused: 0, late: 0, escape: 0, students: withRecords.size, size: students.filter((s) => s.status === 'active' && s.section_id === sec.id).length };
   recs.forEach((r) => totals[r.type === 'absent' && r.excused ? 'excused' : r.type]++);
   // الحصص التي رُصد فيها شيء (لمعرفة هل رصد المعلمون الحصة)
-  const markedPeriods = [...new Set(recs.map((r) => r.period_number))];
-  res.json({ section: sec, date, periods, marked_periods: markedPeriods, totals,
+  const checks = db.prepare('SELECT period_number, teacher_name, created_at FROM period_checks WHERE school_id = ? AND section_id = ? AND date = ?').all(req.schoolId, sec.id, date);
+  const markedPeriods = [...new Set([...recs.map((r) => r.period_number), ...checks.map((c) => c.period_number)])];
+  const checkedBy = Object.fromEntries(checks.map((c) => [c.period_number, { teacher: c.teacher_name, at: c.created_at }]));
+  res.json({ section: sec, date, periods, marked_periods: markedPeriods, checked: checkedBy, totals,
     students: students.map((s) => ({ id: s.id, name: s.name, student_no: s.student_no, status: s.status, marks: byStudent[s.id] || {} })) });
 });
 
@@ -952,7 +954,25 @@ teacher.get('/sections/:id/students', (req, res) => {
       (SELECT r.type FROM records r WHERE r.student_id = st.id AND r.date = @date AND r.period_number = @period) AS status,
       (SELECT GROUP_CONCAT(r.period_number || ':' || r.type) FROM records r WHERE r.student_id = st.id AND r.date = @date AND r.period_number != @period) AS other
     FROM students st WHERE st.section_id = @sec AND st.school_id = @school AND st.status = 'active' ORDER BY st.name`).all({ sec: secId, school: req.schoolId, date, period });
-  res.json({ section: sec, date, period, students });
+  const checked = db.prepare('SELECT teacher_name, created_at FROM period_checks WHERE school_id = ? AND section_id = ? AND date = ? AND period_number = ?')
+    .get(req.schoolId, secId, date, period) || null;
+  res.json({ section: sec, date, period, students, checked });
+});
+
+/** تسجيل أن الحصة رُصدت (مع الحفظ، أو «لا يوجد غياب» عند حضور الجميع) */
+function checkPeriod(schoolId, sectionId, period, teacherName) {
+  const sec = db.prepare('SELECT id FROM sections WHERE id = ? AND school_id = ?').get(Number(sectionId), schoolId);
+  if (!sec || !db.prepare('SELECT 1 FROM periods WHERE school_id = ? AND number = ?').get(schoolId, Number(period))) return false;
+  db.prepare(`INSERT INTO period_checks (school_id, section_id, date, period_number, teacher_name) VALUES (?,?,?,?,?)
+    ON CONFLICT (school_id, section_id, date, period_number) DO UPDATE SET teacher_name = COALESCE(excluded.teacher_name, period_checks.teacher_name), created_at = datetime('now')`)
+    .run(schoolId, sec.id, today(), Number(period), teacherName || null);
+  return true;
+}
+
+teacher.post('/check', (req, res) => {
+  const t = teacherOf(req.schoolId, req.body.teacher_id);
+  if (!checkPeriod(req.schoolId, req.body.section_id, req.body.period, t.name)) throw new HttpError(400, 'الشعبة أو الحصة غير صحيحة');
+  res.json({ ok: true });
 });
 
 function teacherOf(schoolId, id) {
@@ -1002,7 +1022,10 @@ function applyMarks(schoolId, teacher, items) {
 teacher.post('/marks', (req, res) => {
   const items = Array.isArray(req.body.items) ? req.body.items : [];
   if (!items.length || items.length > 300) throw new HttpError(400, 'لا توجد تغييرات');
-  const results = applyMarks(req.schoolId, teacherOf(req.schoolId, req.body.teacher_id), items);
+  const tch = teacherOf(req.schoolId, req.body.teacher_id);
+  const results = applyMarks(req.schoolId, tch, items);
+  // الحفظ يعني أن المعلم رصد هذه الحصة لهذه الشعبة
+  if (req.body.check) checkPeriod(req.schoolId, req.body.check.section_id, req.body.check.period, tch.name);
   wa.onMarks(req.schoolId, today(), items.filter((it, i) => results[i].ok)); // إشعار فوري عند الهروب إن فُعّل
   res.json({ ok: true, saved: results.filter((r) => r.ok).length, results });
 });

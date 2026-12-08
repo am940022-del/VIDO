@@ -314,7 +314,13 @@ async function loadDay() {
   $('#d-day').textContent = fullDate(d.date);
   const t = d.totals;
   $('#d-summary').innerHTML = `<span class="badge">طلاب الشعبة ${t.size}</span><span class="badge absent">غياب ${t.absent}</span><span class="badge excused">بعذر ${t.excused}</span><span class="badge late">تأخير ${t.late}</span><span class="badge escape">هروب ${t.escape}</span><span class="badge">طلاب لديهم حالات ${t.students}</span>`;
-  $('#d-head').innerHTML = `<tr><th>#</th><th>الطالب</th>${d.periods.map((p) => `<th class="${d.marked_periods.includes(p) ? '' : 'unmarked'}">ح${p}</th>`).join('')}<th>معالجة اليوم</th></tr>`;
+  const ck = d.checked || {};
+  $('#d-head').innerHTML = `<tr><th>#</th><th>الطالب</th>${d.periods.map((p) => {
+    const c = ck[p];
+    const cls = c ? 'checked' : d.marked_periods.includes(p) ? '' : 'unmarked';
+    const tip = c ? `رُصدت${c.teacher ? ' بواسطة ' + c.teacher : ''} الساعة ${new Date(c.at.replace(' ', 'T') + 'Z').toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : d.marked_periods.includes(p) ? 'فيها حالات' : 'لم تُرصد';
+    return `<th class="${cls}" title="${esc(tip)}">ح${p}${c ? ' ✓' : ''}</th>`;
+  }).join('')}<th>معالجة اليوم</th></tr>`;
   $('#d-body').innerHTML = d.students.length ? d.students.map((s, i) => `<tr>
       <td class="num">${i + 1}</td>
       <td>${esc(s.name)}${s.status !== 'active' ? ` <span class="badge ${s.status}">${STATUS_LABEL[s.status]}</span>` : ''}</td>

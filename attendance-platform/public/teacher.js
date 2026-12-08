@@ -184,6 +184,7 @@ async function openList() {
       const s = state.students.find((x) => x.id === q.student_id);
       if (s) s.status = q.type;
     }
+    state.checked = data.checked;
     lsSet(K.last, { sectionId: state.sectionId, period: state.period });
     $('#crumbs').innerHTML = `<strong>${esc(gradeLabel(data.section.grade))}</strong><span class="sep">‹</span><span>${esc(sectionLabel(data.section.section))}</span><span class="sep">‹</span><span>الحصة ${data.period}</span>`;
     renderList();
@@ -224,6 +225,7 @@ function renderRow(s) {
 }
 
 function renderSummary() {
+  if ($('#save-btn')) updateSaveBar();
   const c = { absent: 0, late: 0, escape: 0 };
   state.students.forEach((s) => s.status && c[s.status]++);
   const present = state.students.length - c.absent - c.escape;
@@ -265,6 +267,11 @@ function enqueue(item) {
 
 function updateSaveBar() {
   const n = getQueue().length;
+  // «لا يوجد غياب»: يظهر عندما لا توجد تغييرات ولا حالات مسجلة في هذه الحصة
+  const anyCase = state.students.some((s) => s.status);
+  $('#none-btn').classList.toggle('hidden', n > 0 || anyCase || !!state.checked);
+  $('#checked-note').classList.toggle('hidden', !state.checked || n > 0);
+  $('#checked-note').textContent = state.checked ? `✓ تم رصد هذه الحصة${anyCase ? '' : ' — لا يوجد غياب'}` : '';
   const btn = $('#save-btn');
   btn.disabled = n === 0;
   btn.textContent = n ? `حفظ (${n})` : 'حفظ';
@@ -283,7 +290,8 @@ function save() {
   $('#save-btn').disabled = true;
   saving = (async () => {
     try {
-      await api(`${base}/marks`, { method: 'POST', body: { teacher_id: lsGet(K.teacher) || null, items: q } });
+      await api(`${base}/marks`, { method: 'POST', body: { teacher_id: lsGet(K.teacher) || null, items: q, check: { section_id: state.sectionId, period: state.period } } });
+      state.checked = { teacher_name: null, created_at: new Date().toISOString() };
       const sent = new Set(q.map((x) => JSON.stringify(x)));
       setQueue(getQueue().filter((x) => !sent.has(JSON.stringify(x))));
       setSaveState('saved');
@@ -319,6 +327,17 @@ function setSaveState(s) {
 }
 
 $('#save-btn').addEventListener('click', () => save());
+$('#none-btn').addEventListener('click', async () => {
+  const sec = state.info.sections.find((x) => x.id === state.sectionId);
+  if (!confirm(`تأكيد: جميع طلاب ${gradeLabel(sec.grade)} — ${sectionLabel(sec.section)} حاضرون في الحصة ${state.period}؟`)) return;
+  try {
+    await api(`${base}/check`, { method: 'POST', body: { teacher_id: lsGet(K.teacher) || null, section_id: state.sectionId, period: state.period } });
+    state.checked = { teacher_name: null, created_at: new Date().toISOString() };
+    setSaveState('saved');
+    updateSaveBar();
+    toast('✓ تم: لا يوجد غياب في هذه الحصة');
+  } catch (e) { toast(e.message); }
+});
 $('#discard-btn').addEventListener('click', async () => {
   if (!confirm('تراجع عن كل التغييرات غير المحفوظة؟')) return;
   setQueue([]);

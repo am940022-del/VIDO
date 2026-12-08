@@ -694,3 +694,35 @@ test('واتساب: الجدولة ترسل في الوقت المحدد مرة 
   assert.equal(waSent.filter((m) => m.to === '96693333333').length, 1);
   assert.equal((await a('GET', '/api/admin/whatsapp')).data.settings.last_run, me.today);
 });
+
+test('«لا يوجد غياب»: تسجيل رصد الحصة دون حالات، وظهوره في كشف المدير', async () => {
+  const a = client();
+  await register(a, { schoolName: 'رصد', adminName: 'م', email: 'nocase@x.com', password: 'password1' });
+  await a('POST', '/api/admin/students/paste', { grade: '10', section: '2', names: 'أحمد بن علي\nخالد بن سعيد' });
+  const me = (await a('GET', '/api/admin/me')).data;
+  const sec = (await a('GET', '/api/admin/sections')).data[0];
+  const t = client();
+  const tok = me.school.teacher_token;
+  await a('POST', '/api/admin/teachers', { name: 'أ. سالم', subject: 'رياضيات' });
+  const tid = (await a('GET', '/api/admin/teachers')).data[0].id;
+
+  // الحصة 1: لا يوجد غياب
+  assert.equal((await t('POST', `/api/t/${tok}/check`, { section_id: sec.id, period: 1, teacher_id: tid })).status, 200);
+  // الحصة 2: حفظ بحالة
+  const sid = (await a('GET', '/api/admin/students')).data[0].id;
+  await t('POST', `/api/t/${tok}/marks`, { teacher_id: tid, items: [{ student_id: sid, period: 2, type: 'late' }], check: { section_id: sec.id, period: 2 } });
+  assert.equal((await t('GET', `/api/t/${tok}/sections/${sec.id}/students?period=1`)).data.checked.teacher_name, 'أ. سالم');
+  assert.equal((await t('GET', `/api/t/${tok}/sections/${sec.id}/students?period=3`)).data.checked, null);
+
+  const day = (await a('GET', `/api/admin/sections/${sec.id}/day?date=${me.today}`)).data;
+  assert.deepEqual(Object.keys(day.checked).map(Number).sort(), [1, 2]);
+  assert.deepEqual(day.marked_periods.sort(), [1, 2]);
+  assert.equal(day.totals.late, 1);
+
+  // شعبة/حصة خاطئة أو مدرسة أخرى
+  assert.equal((await t('POST', `/api/t/${tok}/check`, { section_id: sec.id, period: 99 })).status, 400);
+  const b = client();
+  await register(b, { schoolName: 'غيرها', adminName: 'م', email: 'nocase2@x.com', password: 'password1' });
+  const tok2 = (await b('GET', '/api/admin/me')).data.school.teacher_token;
+  assert.equal((await t('POST', `/api/t/${tok2}/check`, { section_id: sec.id, period: 1 })).status, 400);
+});
