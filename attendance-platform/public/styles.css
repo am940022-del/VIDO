@@ -484,3 +484,6 @@ details.pv ul { margin: var(--space-2) 0; padding-inline-start: var(--space-5); 
 .stat.excused .stat-value { color: var(--excused); }
 .menu-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 4px; }
 .cell-menu { flex-wrap: wrap; max-width: 360px; }
+
+/* واتساب */
+.wa-enable { padding: 12px 16px; border-radius: var(--radius-btn); background: var(--primary-soft); }

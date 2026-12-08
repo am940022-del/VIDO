@@ -10,6 +10,23 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'att-'));
 process.env.DATA_DIR = tmp;
 process.env.OWNER_RATE_LIMIT = '100';
 process.env.AUTH_RATE_LIMIT = '1000';
+// خادم واتساب وهمي للاختبار (بدل graph.facebook.com)
+const http = require('http');
+const waSent = [];
+let waFail = null;
+const waServer = http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const j = JSON.parse(body || '{}');
+    if (waFail) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: { code: waFail, message: 'x' } })); }
+    waSent.push({ path: req.url, auth: req.headers.authorization, to: j.to, template: j.template });
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ messages: [{ id: 'wamid.' + waSent.length }] }));
+  });
+}).listen(0);
+process.env.WA_API_BASE = `http://127.0.0.1:${waServer.address().port}`;
+process.env.WA_SCHEDULER = 'off';
 const app = require('../src/server');
 
 let server, base;
@@ -18,7 +35,7 @@ before(async () => {
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => { server.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
+after(() => { waServer.close(); server.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 function client() {
   let cookie = '';
@@ -583,4 +600,97 @@ test('الغياب بعذر والمسح من الإدارة', async () => {
   const c = (await a('POST', '/api/admin/records/day', { student_id: sid, date: me.today, action: 'clear' })).data;
   assert.equal(c.changed, 5);
   assert.equal((await stats()).total || 0, 0);
+});
+
+test('واتساب تلقائي: الملخص اليومي، عدم التكرار، العذر، والإشعار الفوري للهروب', async () => {
+  const a = client();
+  await register(a, { schoolName: 'مدرسة الواتساب', adminName: 'م', email: 'wa@x.com', password: 'password1' });
+  await a('POST', '/api/admin/students/paste', { grade: '11', section: '1', names: 'سالم بن علي\nفهد بن خالد\nماجد بن سعيد\nيوسف بن ناصر' });
+  const me = (await a('GET', '/api/admin/me')).data;
+  const st = (await a('GET', '/api/admin/students')).data;
+  const id = (n) => st.find((x) => x.name === n).id;
+  for (const [n, p] of [['سالم بن علي', '91234567'], ['فهد بن خالد', '0551234567'], ['ماجد بن سعيد', '92222222']]) await a('PATCH', `/api/admin/students/${id(n)}`, { guardian_phone: p });
+
+  // لا تفعيل بدون بيانات
+  assert.equal((await a('PUT', '/api/admin/whatsapp', { enabled: true })).status, 400);
+  await a('PUT', '/api/admin/whatsapp', { enabled: true, phone_id: '1234567890', token: 'SECRET-TOKEN', template: 'attendance_notice', lang: 'ar', send_time: '13:30', types: ['absent', 'escape'], escape_now: false });
+  const cfg = (await a('GET', '/api/admin/whatsapp')).data.settings;
+  assert.equal(cfg.has_token, true);
+  assert.equal(cfg.token, undefined); // الرمز لا يُعاد للمتصفح أبداً
+
+  // رسالة تجريبية
+  assert.equal((await a('POST', '/api/admin/whatsapp/test', { phone: '99999999' })).status, 200);
+  assert.equal(waSent.at(-1).auth, 'Bearer SECRET-TOKEN');
+  assert.equal(waSent.at(-1).path, '/v21.0/1234567890/messages');
+  assert.equal(waSent.at(-1).to, '96699999999');
+  waSent.length = 0;
+
+  const t = client();
+  const tok = me.school.teacher_token;
+  await t('POST', `/api/t/${tok}/marks`, { items: [
+    { student_id: id('سالم بن علي'), period: 1, type: 'absent' }, { student_id: id('سالم بن علي'), period: 2, type: 'absent' },
+    { student_id: id('فهد بن خالد'), period: 3, type: 'late' },      // التأخير غير مختار
+    { student_id: id('ماجد بن سعيد'), period: 1, type: 'absent' },   // سيُعتمد بعذر
+    { student_id: id('يوسف بن ناصر'), period: 4, type: 'escape' },   // بدون رقم
+  ] });
+  await a('POST', '/api/admin/records/day', { student_id: id('ماجد بن سعيد'), date: me.today, action: 'excuse' });
+
+  const run = (await a('POST', '/api/admin/whatsapp/run', {})).data;
+  assert.deepEqual([run.sent, run.no_phone, run.failed], [1, 1, 0]);
+  assert.equal(waSent.length, 1);
+  const p = waSent[0].template.components[0].parameters.map((x) => x.text);
+  assert.equal(waSent[0].to, '96691234567');
+  assert.equal(p[0], 'سالم بن علي');
+  assert.equal(p[1], 'مدرسة الواتساب');
+  assert.equal(p[3], 'غياب: الحصص 1، 2');
+  // تشغيل ثانٍ لا يكرر
+  const again = (await a('POST', '/api/admin/whatsapp/run', {})).data;
+  assert.deepEqual([again.sent, again.skipped], [0, 1]);
+  const log = (await a('GET', '/api/admin/whatsapp')).data.log;
+  assert.ok(log.some((m) => m.status === 'no_phone' && m.student_name === 'يوسف بن ناصر'));
+
+  // خطأ في الإعدادات يظهر برسالة مفهومة
+  waFail = 190;
+  const bad = await a('POST', '/api/admin/whatsapp/test', { phone: '99999999' });
+  assert.equal(bad.status, 400);
+  assert.match(bad.data.error, /رمز الوصول/);
+  waFail = null;
+
+  // الإشعار الفوري عند الهروب
+  await a('PUT', '/api/admin/whatsapp', { enabled: true, phone_id: '1234567890', token: '', template: 'attendance_notice', lang: 'ar', send_time: '13:30', types: ['absent', 'escape'], escape_now: true });
+  waSent.length = 0;
+  await t('POST', `/api/t/${tok}/marks`, { items: [{ student_id: id('فهد بن خالد'), period: 5, type: 'escape' }] });
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(waSent.length, 1);
+  assert.equal(waSent[0].to, '966551234567');
+  assert.match(waSent[0].template.components[0].parameters[3].text, /هروب: الحصة 5/);
+
+  // مدرسة أخرى لا ترى إعدادات أو سجل هذه المدرسة
+  const b = client();
+  await register(b, { schoolName: 'أخرى', adminName: 'م', email: 'wa2@x.com', password: 'password1' });
+  const other = (await b('GET', '/api/admin/whatsapp')).data;
+  assert.equal(other.settings.has_token, false);
+  assert.equal(other.log.length, 0);
+});
+
+test('واتساب: الجدولة ترسل في الوقت المحدد مرة واحدة يومياً', async () => {
+  const wa = require('../src/whatsapp');
+  const a = client();
+  await register(a, { schoolName: 'جدولة', adminName: 'م', email: 'wasched@x.com', password: 'password1' });
+  await a('POST', '/api/admin/students/paste', { grade: '9', section: '1', names: 'علي بن حمد' });
+  const me = (await a('GET', '/api/admin/me')).data;
+  const sid = (await a('GET', '/api/admin/students')).data[0].id;
+  await a('PATCH', `/api/admin/students/${sid}`, { guardian_phone: '93333333' });
+  await client()('POST', `/api/t/${me.school.teacher_token}/marks`, { items: [{ student_id: sid, period: 2, type: 'absent' }] });
+  // وقت إرسال 23:59 = لم يحن بعد
+  await a('PUT', '/api/admin/whatsapp', { enabled: true, phone_id: '555', token: 'T', template: 'attendance_notice', lang: 'ar', send_time: '23:59', types: ['absent'] });
+  waSent.length = 0;
+  await wa.tick();
+  assert.equal(waSent.filter((m) => m.to === '96693333333').length, 0);
+  // وقت 00:00 = حان
+  await a('PUT', '/api/admin/whatsapp', { enabled: true, phone_id: '555', token: '', template: 'attendance_notice', lang: 'ar', send_time: '00:00', types: ['absent'] });
+  await wa.tick();
+  await wa.tick();
+  assert.equal(waSent.filter((m) => m.to === '96693333333').length, 1);
+  assert.equal((await a('GET', '/api/admin/whatsapp')).data.settings.last_run, me.today);
 });

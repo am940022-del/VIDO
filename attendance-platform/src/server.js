@@ -11,6 +11,7 @@ const bcrypt = require('bcryptjs');
 const db = require('./db');
 const xl = require('./excel');
 const { ownerRouter, schoolAccess } = require('./owner');
+const wa = require('./whatsapp');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -248,6 +249,9 @@ admin.delete('/logo', (req, res) => {
   db.prepare('UPDATE schools SET logo = NULL, logo_type = NULL, logo_key = NULL WHERE id = ?').run(req.schoolId);
   res.json({ ok: true });
 });
+
+/* الإرسال التلقائي عبر واتساب (اختياري لكل مدرسة) */
+admin.use('/whatsapp', wa.adminRouter({ today, str, HttpError, isDate, wrap }));
 
 admin.post('/rotate-link', (req, res) => {
   const token = newToken(18);
@@ -999,6 +1003,7 @@ teacher.post('/marks', (req, res) => {
   const items = Array.isArray(req.body.items) ? req.body.items : [];
   if (!items.length || items.length > 300) throw new HttpError(400, 'لا توجد تغييرات');
   const results = applyMarks(req.schoolId, teacherOf(req.schoolId, req.body.teacher_id), items);
+  wa.onMarks(req.schoolId, today(), items.filter((it, i) => results[i].ok)); // إشعار فوري عند الهروب إن فُعّل
   res.json({ ok: true, saved: results.filter((r) => r.ok).length, results });
 });
 
@@ -1049,6 +1054,7 @@ if (require.main === module) {
   const backup = require('./backup');
   const server = app.listen(PORT, () => console.log(`منصة الحضور تعمل على المنفذ ${PORT} (${IS_PROD ? 'production' : 'development'})`));
   const stopBackups = backup.schedule();
+  const stopWhatsapp = wa.schedule();
   // تنظيف الجلسات المنتهية كل ساعة
   const cleanup = setInterval(() => db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now()), 3600e3);
   cleanup.unref();
@@ -1057,6 +1063,7 @@ if (require.main === module) {
   const shutdown = (sig) => {
     console.log(`${sig}: إيقاف الخادم…`);
     stopBackups();
+    stopWhatsapp();
     server.close(() => {
       db.close();
       process.exit(0);

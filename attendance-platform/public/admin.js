@@ -493,6 +493,92 @@ loaders.follow = async () => {
   await loadDay().catch((e) => toast(e.message));
 };
 
+/* ---------- واتساب ---------- */
+const WA_KIND = { daily: 'ملخص يومي', escape: 'هروب (فوري)', test: 'تجربة' };
+const WA_STATUS = { sent: ['أُرسلت', 'ok'], failed: ['فشلت', 'absent'], no_phone: ['لا يوجد رقم', 'late'] };
+
+async function loadWhatsapp() {
+  const date = $('#wa-log-date').value || me.today;
+  const d = await api(`${A}/whatsapp?${qs({ date })}`);
+  const s = d.settings;
+  const f = $('#wa-form');
+  f.phone_id.value = s.phone_id;
+  f.token.value = '';
+  f.token.placeholder = s.has_token ? 'محفوظ ✓ (اتركه فارغاً لعدم التغيير)' : 'الصق الرمز هنا';
+  f.template.value = s.template;
+  f.lang.value = s.lang;
+  f.send_time.value = s.send_time;
+  $$('#wa-form [name=types]').forEach((c) => (c.checked = s.types.includes(c.value)));
+  f.escape_now.checked = s.escape_now;
+  f.enabled.checked = s.enabled;
+  $('#wa-remove-token').classList.toggle('hidden', !s.has_token);
+  const st = $('#wa-status');
+  st.className = `badge ${s.enabled ? 'ok' : ''}`;
+  st.textContent = s.enabled ? `مفعّل — يومياً الساعة ${s.send_time}` : s.ready ? 'جاهز وغير مفعّل' : 'غير مُعدّ';
+  if (!s.ready) $('#wa-guide').open = true;
+  if (!$('#wa-run-date').value) $('#wa-run-date').value = me.today;
+  if (!$('#wa-log-date').value) $('#wa-log-date').value = me.today;
+
+  const c = { sent: 0, failed: 0, no_phone: 0 };
+  d.log.forEach((m) => (c[m.status] = (c[m.status] || 0) + 1));
+  $('#wa-log-summary').innerHTML = `<span class="badge ok">أُرسلت ${c.sent}</span><span class="badge absent">فشلت ${c.failed}</span><span class="badge late">بدون رقم ${c.no_phone}</span>`;
+  const miss = $('#wa-missing');
+  miss.textContent = d.missing_phones ? `${d.missing_phones} طالباً بدون رقم جوال لولي الأمر — لن تصلهم رسائل. أضف الأرقام في ملف الطلاب (عمود «جوال ولي الأمر») أو من «تعديل / نقل».` : '';
+  miss.classList.toggle('hidden', !d.missing_phones);
+  $('#wa-log').innerHTML = d.log.length ? d.log.map((m) => {
+    const [label, cls] = WA_STATUS[m.status] || [m.status, ''];
+    return `<tr><td class="num small">${new Date(m.created_at.replace(' ', 'T') + 'Z').toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td><td>${esc(m.student_name || '—')}</td><td class="num"><bdi>${esc(m.phone || '—')}</bdi></td>
+      <td class="small">${WA_KIND[m.kind] || esc(m.kind)}</td><td class="small">${esc(m.details || '')}</td>
+      <td><span class="badge ${cls}">${label}</span>${m.error ? `<div class="small muted">${esc(m.error)}</div>` : ''}</td></tr>`;
+  }).join('') : '<tr><td colspan="6" class="empty">لا توجد رسائل في هذا اليوم</td></tr>';
+}
+loaders.whatsapp = () => loadWhatsapp().catch((e) => toast(e.message));
+$('#wa-log-date').addEventListener('change', loaders.whatsapp);
+
+$('#wa-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const body = {
+    phone_id: f.phone_id.value, token: f.token.value, template: f.template.value, lang: f.lang.value, send_time: f.send_time.value,
+    types: $$('#wa-form [name=types]').filter((c) => c.checked).map((c) => c.value), escape_now: f.escape_now.checked, enabled: f.enabled.checked,
+  };
+  try {
+    await api(`${A}/whatsapp`, { method: 'PUT', body });
+    toast(body.enabled ? 'تم الحفظ — الإرسال التلقائي مفعّل' : 'تم الحفظ');
+    loaders.whatsapp();
+  } catch (ex) { toast(ex.message); }
+});
+$('#wa-remove-token').addEventListener('click', async () => {
+  if (!confirm('حذف رمز الوصول وإيقاف الإرسال التلقائي؟')) return;
+  await api(`${A}/whatsapp/token`, { method: 'DELETE' });
+  toast('تم الحذف');
+  loaders.whatsapp();
+});
+$('#wa-test-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.target.querySelector('button');
+  btn.disabled = true;
+  try {
+    await api(`${A}/whatsapp/test`, { method: 'POST', body: { phone: e.target.phone.value } });
+    toast('أُرسلت الرسالة التجريبية ✓ تحقق من جوالك');
+  } catch (ex) { toast(ex.message); } finally { btn.disabled = false; loaders.whatsapp(); }
+});
+$('#wa-run').addEventListener('click', async () => {
+  const date = $('#wa-run-date').value;
+  if (!confirm(`إرسال ملخص يوم ${date} لأولياء الأمور الآن؟`)) return;
+  const btn = $('#wa-run');
+  btn.disabled = true;
+  btn.textContent = 'جارٍ الإرسال…';
+  try {
+    const r = await api(`${A}/whatsapp/run`, { method: 'POST', body: { date } });
+    toast(`أُرسلت ${r.sent}${r.failed ? `، فشلت ${r.failed}` : ''}${r.no_phone ? `، بدون رقم ${r.no_phone}` : ''}${r.skipped ? `، سبق إرسالها ${r.skipped}` : ''}`);
+    $('#wa-log-date').value = date;
+  } catch (ex) { toast(ex.message); } finally { btn.disabled = false; btn.textContent = 'إرسال الآن'; loaders.whatsapp(); }
+});
+$('#wa-copy-template').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#wa-template-text').textContent); toast('تم نسخ نص القالب'); } catch { toast('انسخ النص يدوياً'); }
+});
+
 /* ---------- السجلات ---------- */
 function recordQuery() {
   return qs({ from: $('#r-from').value, to: $('#r-to').value, grade: $('#r-grade').value, section_id: $('#r-section').value, type: $('#r-type').value, q: $('#r-q').value.trim() });

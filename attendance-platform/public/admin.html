@@ -24,6 +24,7 @@
       <button class="tab" role="tab" data-tab="students">الطلاب والصفوف</button>
       <button class="tab" role="tab" data-tab="teachers">المعلمون</button>
       <button class="tab" role="tab" data-tab="periods">الحصص</button>
+      <button class="tab" role="tab" data-tab="whatsapp">واتساب</button>
       <button class="tab" role="tab" data-tab="settings">الإعدادات</button>
     </div>
   </nav>
@@ -379,6 +380,94 @@
         <div class="field"><label for="p-count">عدد الحصص</label><input id="p-count" type="number" min="1" max="12"></div>
         <div id="p-list" class="stack" style="margin-top:24px"></div>
         <button class="btn btn-primary" id="p-save" style="margin-top:24px" type="button">حفظ</button>
+      </div>
+    </section>
+
+    <!-- ===== واتساب ===== -->
+    <section data-panel="whatsapp" class="stack-lg hidden" style="margin-top:16px">
+      <div class="card">
+        <div class="row between">
+          <div>
+            <h3 class="card-title">الإرسال التلقائي لأولياء الأمور عبر واتساب</h3>
+            <p class="card-sub" style="margin:0">اختياري. عند تفعيله تُرسل المنصة وحدها — في الوقت الذي تحدده — رسالة لكل ولي أمر طالب عليه غياب أو هروب أو تأخير ذلك اليوم، من رقم واتساب الأعمال الخاص بالمدرسة. الغياب بعذر لا يُرسل، ولا تتكرر الرسالة لنفس الطالب في نفس اليوم.</p>
+          </div>
+          <span class="badge" id="wa-status"></span>
+        </div>
+      </div>
+
+      <details class="card" id="wa-guide">
+        <summary style="cursor:pointer;font-weight:700">طريقة الإعداد (مرة واحدة — حوالي 30 دقيقة)</summary>
+        <ol class="setup-steps" style="margin-top:16px">
+          <li>تحتاج <strong>رقم جوال للمدرسة غير مستخدم في تطبيق واتساب</strong> (أو احذف حساب واتساب منه)، وحساب فيسبوك.</li>
+          <li>ادخل <bdi dir="ltr">developers.facebook.com</bdi> ← <strong>My Apps</strong> ← <strong>Create App</strong> ← اختر <strong>Business</strong> ← أضف منتج <strong>WhatsApp</strong>.</li>
+          <li>من <strong>WhatsApp ← API Setup</strong> أضف رقم المدرسة وأكّده برمز SMS، ثم انسخ <strong>Phone number ID</strong> وضعه في الخانة أدناه.</li>
+          <li>أنشئ رمز وصول دائم: <bdi dir="ltr">business.facebook.com</bdi> ← <strong>Settings ← System users</strong> ← أضف مستخدماً (Admin) ← <strong>Generate token</strong> واختر صلاحيتي <bdi dir="ltr">whatsapp_business_messaging</bdi> و<bdi dir="ltr">whatsapp_business_management</bdi>. انسخ الرمز وضعه في خانة «رمز الوصول».</li>
+          <li>من <strong>WhatsApp Manager ← Message templates ← Create template</strong>: الفئة <strong>Utility</strong>، الاسم <code dir="ltr">attendance_notice</code>، اللغة <strong>Arabic</strong>، والنص:
+            <pre class="link-box" id="wa-template-text" style="white-space:pre-wrap;font-family:inherit;margin-top:8px">السلام عليكم ولي أمر الطالب {{1}}،
+نفيدكم من {{2}} بأنه سُجّل على ابنكم بتاريخ {{3}}: {{4}}.
+نأمل منكم المتابعة والتواصل مع إدارة المدرسة.</pre>
+            <button class="btn btn-sm" id="wa-copy-template" type="button">نسخ النص</button>
+            <p class="muted small" style="margin-top:8px">ضع أمثلة للمتغيرات عند الطلب (مثل: أحمد بن سالم / مدرسة النور / الأحد 7 ديسمبر 2026 / غياب: الحصة 1). الاعتماد يستغرق عادة دقائق إلى ساعات.</p>
+          </li>
+          <li>أضف وسيلة دفع في حساب Meta Business. <strong>Meta تحتسب رسوماً على كل رسالة</strong> حسب أسعارها لدولة المستلم، وتُدفع لـ Meta مباشرة.</li>
+          <li>احفظ الإعدادات هنا، ثم أرسل رسالة تجريبية لجوالك، ثم فعّل الإرسال التلقائي.</li>
+        </ol>
+      </details>
+
+      <form class="card" id="wa-form">
+        <h3 class="card-title">الإعدادات</h3>
+        <div class="inline-fields">
+          <div class="field"><label for="wa-phone-id">معرّف رقم الهاتف (Phone number ID)</label><input id="wa-phone-id" name="phone_id" inputmode="numeric" dir="ltr" placeholder="مثال: 123456789012345"></div>
+          <div class="field"><label for="wa-token">رمز الوصول (Access token)</label><input id="wa-token" name="token" type="password" dir="ltr" autocomplete="off" placeholder=""></div>
+        </div>
+        <div class="inline-fields" style="margin-top:16px">
+          <div class="field"><label for="wa-template">اسم القالب</label><input id="wa-template" name="template" dir="ltr"></div>
+          <div class="field"><label for="wa-lang">لغة القالب</label><input id="wa-lang" name="lang" dir="ltr" placeholder="ar"></div>
+          <div class="field"><label for="wa-time">وقت الإرسال اليومي</label><input id="wa-time" name="send_time" type="time"></div>
+        </div>
+        <fieldset style="border:none;padding:0;margin:16px 0 0">
+          <legend style="font-weight:500;font-size:14px;margin-bottom:8px">ما الذي يُرسل لولي الأمر؟</legend>
+          <div class="row" style="gap:24px">
+            <label class="row" style="gap:8px;font-weight:400"><input type="checkbox" class="check" name="types" value="absent"> الغياب (بدون عذر)</label>
+            <label class="row" style="gap:8px;font-weight:400"><input type="checkbox" class="check" name="types" value="escape"> الهروب</label>
+            <label class="row" style="gap:8px;font-weight:400"><input type="checkbox" class="check" name="types" value="late"> التأخير</label>
+          </div>
+          <label class="row" style="gap:8px;font-weight:400;margin-top:12px"><input type="checkbox" class="check" name="escape_now" value="1"> إشعار <strong>فوري</strong> عند تسجيل الهروب (لا ينتظر وقت الإرسال اليومي)</label>
+        </fieldset>
+        <label class="row wa-enable" style="gap:12px;margin-top:24px"><input type="checkbox" class="check" name="enabled" id="wa-enabled" value="1"> <strong>تفعيل الإرسال التلقائي</strong></label>
+        <div class="row" style="margin-top:24px">
+          <button class="btn btn-primary" type="submit">حفظ</button>
+          <button class="btn btn-ghost btn-danger hidden" id="wa-remove-token" type="button">حذف رمز الوصول</button>
+        </div>
+      </form>
+
+      <div class="grid grid-2" style="align-items:start">
+        <form class="card" id="wa-test-form">
+          <h3 class="card-title">رسالة تجريبية</h3>
+          <p class="card-sub">أرسل رسالة بنفس القالب لجوالك للتأكد من الإعدادات.</p>
+          <div class="inline-fields">
+            <div class="field"><label for="wa-test-phone">رقم الجوال</label><input id="wa-test-phone" name="phone" type="tel" dir="ltr" required></div>
+            <button class="btn" type="submit">إرسال تجربة</button>
+          </div>
+        </form>
+        <div class="card">
+          <h3 class="card-title">إرسال الآن</h3>
+          <p class="card-sub">يرسل ملخص اليوم فوراً دون انتظار الوقت المحدد. من أُرسل له اليوم لا تتكرر رسالته.</p>
+          <div class="inline-fields">
+            <div class="field"><label for="wa-run-date">اليوم</label><input id="wa-run-date" type="date"></div>
+            <button class="btn btn-primary" id="wa-run" type="button">إرسال الآن</button>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="row between" style="margin-bottom:12px">
+          <h2>سجل الرسائل</h2>
+          <div class="row"><input id="wa-log-date" type="date" style="width:auto" aria-label="تاريخ السجل"></div>
+        </div>
+        <div class="summary-bar" id="wa-log-summary" style="margin-bottom:12px"></div>
+        <p class="alert alert-error hidden" id="wa-missing" style="margin-bottom:12px"></p>
+        <div class="table-wrap"><table><thead><tr><th>الوقت</th><th>الطالب</th><th>الجوال</th><th>النوع</th><th>المحتوى</th><th>الحالة</th></tr></thead><tbody id="wa-log"></tbody></table></div>
       </div>
     </section>
 
