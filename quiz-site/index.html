@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>مسابقات مدرسة أبو محمد الأزدي</title>
-<meta name="claude:search" content="منصة مسابقات مدرسية بالعربية يصمم فيها المعلم مسابقته بأنواع أسئلة متعددة: اختيار من متعدد، صح وخطأ، توصيل، ترتيب، أكمل الفراغ. تُلعب فردياً بمؤقت وتصحيح تلقائي، أو مباشرة على شاشة العرض بالمجموعات مثل كاهوت، أو كبطاقات مراجعة مثل كويزلت، مع أداة توزيع عشوائي للطلاب على مجموعات.">
+<meta name="claude:search" content="منصة مسابقات مدرسية بالعربية يصمم فيها المعلم مسابقته بأنواع أسئلة متعددة: اختيار من متعدد، صح وخطأ، توصيل، ترتيب، أكمل الفراغ. تُلعب فردياً بمؤقت وتصحيح تلقائي، أو مباشرة على شاشة العرض بالمجموعات مثل كاهوت، أو كبطاقات مراجعة مثل كويزلت، مع أداة توزيع عشوائي للطلاب على مجموعات، ومكتبة مشتركة لمسابقات معلمي المدرسة يتصفحونها حسب المادة والصف.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;700&family=Baloo+Bhaijaan+2:wght@600;800&display=swap" rel="stylesheet">
 <style>
@@ -168,6 +168,9 @@ const TYPES={
  order:{n:'ترتيب',d:'رتّب العناصر بالتسلسل'},
  fill:{n:'أكمل الفراغ',d:'إجابة نصية قصيرة'}
 };
+const SUBJECTS=['التربية الإسلامية','اللغة العربية','اللغة الإنجليزية','الرياضيات','العلوم','الدراسات الاجتماعية','تقنية المعلومات','الفنون','الرياضة المدرسية','ثقافة عامة'];
+const GRADES=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
+const gradeName=g=>g?'الصف '+GRADES[g-1]:'كل الصفوف';
 const uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]%n};
@@ -177,7 +180,7 @@ const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%6
 const today=()=>{const d=new Date();return d.toLocaleDateString('ar-OM-u-nu-latn',{year:'numeric',month:'short',day:'numeric'})};
 
 function sample(){
- return {id:'demo1',owner:'',title:'مسابقة العلوم – الصف السادس',desc:'مراجعة الوحدة الثالثة: الكائنات الحية والطاقة',created:Date.now(),
+ return [{id:'demo1',owner:'أ. مريم (مثال)',subject:'العلوم',grade:6,shared:true,plays:12,title:'مسابقة العلوم – الصف السادس',desc:'مراجعة الوحدة الثالثة: الكائنات الحية والطاقة',created:Date.now(),
  settings:{timer:'per',total:15,per:30,shuffleQ:true,shuffleO:true,showAnswers:true},
  questions:[
   {id:uid(),type:'mcq',text:'ما الجزء من النبات الذي يقوم بعملية البناء الضوئي؟',points:1,options:['الجذر','الورقة','الساق','الزهرة'],correct:1},
@@ -186,11 +189,29 @@ function sample(){
   {id:uid(),type:'match',text:'صِل كل كائن بنوع غذائه:',points:3,pairs:[{a:'الأرنب',b:'آكل أعشاب'},{a:'الأسد',b:'آكل لحوم'},{a:'الإنسان',b:'آكل كل شيء'}]},
   {id:uid(),type:'order',text:'رتّب السلسلة الغذائية من البداية:',points:2,items:['العشب','الجندب','الضفدع','الثعبان']},
   {id:uid(),type:'fill',text:'يسمى الغاز الذي تطلقه النباتات أثناء البناء الضوئي ____',points:1,answers:['الأكسجين','الاكسجين','أكسجين']}
- ]}
+ ]},
+ {id:'demo2',owner:'أ. خالد (مثال)',subject:'الرياضيات',grade:4,shared:true,plays:7,title:'تحدي جدول الضرب',desc:'أسئلة سريعة للمسابقات الجماعية',created:Date.now(),
+ settings:{timer:'per',total:10,per:20,shuffleQ:true,shuffleO:true,showAnswers:true},
+ questions:[
+  {id:uid(),type:'mcq',text:'7 × 8 = ؟',points:1,options:['54','56','64','48'],correct:1},
+  {id:uid(),type:'mcq',text:'9 × 6 = ؟',points:1,options:['54','45','63','56'],correct:0},
+  {id:uid(),type:'tf',text:'12 × 12 = 144',points:1,tf:true},
+  {id:uid(),type:'order',text:'رتّب النواتج من الأصغر إلى الأكبر:',points:2,items:['3 × 4','5 × 5','6 × 7','8 × 9']},
+  {id:uid(),type:'fill',text:'6 × ____ = 42',points:1,answers:['7']}
+ ]},
+ {id:'demo3',owner:'أ. سالمة (مثال)',subject:'اللغة العربية',grade:5,shared:true,plays:4,title:'أضداد ومرادفات',desc:'الوحدة الثانية',created:Date.now(),
+ settings:{timer:'total',total:8,per:30,shuffleQ:false,shuffleO:true,showAnswers:true},
+ questions:[
+  {id:uid(),type:'match',text:'صِل الكلمة بضدها:',points:3,pairs:[{a:'طويل',b:'قصير'},{a:'سريع',b:'بطيء'},{a:'كريم',b:'بخيل'}]},
+  {id:uid(),type:'mcq',text:'مرادف كلمة «شجاع»:',points:1,options:['جبان','مقدام','كسول','خائف'],correct:1},
+  {id:uid(),type:'tf',text:'كلمة «فرح» ضد كلمة «سعيد».',points:1,tf:false}
+ ]}];
 }
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-if(!S||!S.quizzes)S={teacher:'',quizzes:[sample()],results:[],people:'',lastGroups:null};
+if(!S||!S.quizzes)S={teacher:'',quizzes:sample(),results:[],people:'',lastGroups:null};
+S.quizzes.forEach(q=>{if(q.shared==null)q.shared=true;if(q.plays==null)q.plays=0;if(q.subject==null)q.subject='';if(q.grade==null)q.grade=0});
+if(!S.lib)S.lib={q:'',subject:'',grade:0};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('تعذّر الحفظ: المساحة ممتلئة؟')}};
 
 let view='home',cur=null,run=null,timerId=null;
@@ -204,7 +225,7 @@ function topbar(){
  return `<header class="bar noprint"><div class="in">
   <div class="brand" data-go="home"><span class="logo"><svg width="26" height="26" viewBox="0 0 26 26"><rect x="2" y="2" width="10" height="10" rx="3" fill="#e5383b"/><rect x="14" y="2" width="10" height="10" rx="3" fill="#1b6fe0"/><rect x="2" y="14" width="10" height="10" rx="3" fill="#e9a400"/><rect x="14" y="14" width="10" height="10" rx="3" fill="#1f9d55"/></svg></span>
   <span>مسابقات الأزدي<br><span style="font-weight:400;font-size:13px;opacity:.85">مدرسة أبو محمد الأزدي</span></span></div>
-  <nav>${tab('home','مسابقاتي')}${tab('groups','توزيع المجموعات')}${tab('results','النتائج')}
+  <nav>${tab('home','مسابقاتي')}${tab('library','مكتبة المدرسة')}${tab('groups','توزيع المجموعات')}${tab('results','النتائج')}
   <button data-act="logout" title="تسجيل الخروج">${esc(S.teacher)} ⟵</button></nav></div></header>`;
 }
 
@@ -221,25 +242,43 @@ function vLogin(){
 }
 
 /* ---------- home ---------- */
+function qCard(q,lib){
+ const n=S.results.filter(r=>r.quiz===q.id).length,mine=q.owner===S.teacher;
+ const types=[...new Set(q.questions.map(x=>x.type))];
+ return `<article class="card qz"><div class="stripe">${types.map(t=>`<i style="background:${COLORS[Object.keys(TYPES).indexOf(t)]}"></i>`).join('')}</div>
+   <h3>${esc(q.title||'بدون عنوان')}</h3><p class="mute sm">${esc(q.desc||'بدون وصف')}</p>
+   <div class="row" style="margin-top:12px;gap:8px">${q.subject?`<span class="pill">${esc(q.subject)}</span>`:''}${q.grade?`<span class="pill">${gradeName(q.grade)}</span>`:''}<span class="pill">${q.questions.length} سؤال</span><span class="pill">${timerLabel(q.settings)}</span>${lib?'':(q.shared?'<span class="pill">في المكتبة</span>':'<span class="pill">خاصة</span>')}${n?`<span class="pill">${n} نتيجة</span>`:''}</div>
+   ${lib?`<p class="sm mute" style="margin-top:12px">${esc(q.owner)}${q.plays?` · استُخدمت ${q.plays} مرة`:''}</p>`:''}
+   <div class="acts"><button class="btn pri sm" data-act="share" data-id="${q.id}">تشغيل</button>${mine?`<button class="btn sm" data-act="edit" data-id="${q.id}">تعديل</button>`:''}<button class="btn sm ghost" data-act="dup" data-id="${q.id}">${mine?'نسخ':'نسخ إلى مسابقاتي'}</button>${mine?`<button class="btn sm ghost danger" data-act="del" data-id="${q.id}">حذف</button>`:''}</div></article>`;
+}
 function vHome(){
- const qs=S.quizzes;
+ const qs=S.quizzes.filter(q=>q.owner===S.teacher);
  return `${topbar()}<main>
  <section class="hero"><div><h1>أهلاً ${esc(S.teacher)}</h1><p>اختر مسابقة لتعديلها أو تشغيلها، أو أنشئ مسابقة جديدة. كل مسابقة يمكن لعبها بثلاث طرق.</p>
   <div class="row" style="margin-top:24px"><button class="btn acc" data-act="new">+ مسابقة جديدة</button><button class="btn" style="background:transparent;color:#fff;border-color:rgb(255 255 255/.5)" data-go="groups">وزّع الطلاب على مجموعات</button></div></div>
-  <div class="modes"><div style="background:var(--c1)">فردي بمؤقت وتصحيح تلقائي</div><div style="background:var(--c2)">مباشر بالمجموعات على شاشة العرض</div><div style="background:var(--c3)">بطاقات مراجعة</div><div style="background:var(--c4)">نتائج وتصدير</div></div></section>
+  <div class="modes"><div style="background:var(--c1)">فردي بمؤقت وتصحيح تلقائي</div><div style="background:var(--c2)">مباشر بالمجموعات على شاشة العرض</div><div style="background:var(--c3)">بطاقات مراجعة</div><div style="background:var(--c4);cursor:pointer" data-go="library">مكتبة المدرسة: ${S.quizzes.filter(q=>q.shared).length} مسابقة ←</div></div></section>
  <div class="head"><div><h2>مسابقاتي</h2><p>${qs.length} مسابقة</p></div></div>
- ${qs.length?`<div class="grid g3">${qs.map(q=>{
-   const n=S.results.filter(r=>r.quiz===q.id).length;
-   const types=[...new Set(q.questions.map(x=>x.type))];
-   return `<article class="card qz"><div class="stripe">${types.map(t=>`<i style="background:${COLORS[Object.keys(TYPES).indexOf(t)]}"></i>`).join('')}</div>
-   <h3>${esc(q.title)}</h3><p class="mute sm">${esc(q.desc||'بدون وصف')}</p>
-   <div class="row" style="margin-top:12px;gap:8px"><span class="pill">${q.questions.length} سؤال</span><span class="pill">${timerLabel(q.settings)}</span>${n?`<span class="pill">${n} مشاركة</span>`:''}</div>
-   <div class="acts"><button class="btn pri sm" data-act="share" data-id="${q.id}">تشغيل</button><button class="btn sm" data-act="edit" data-id="${q.id}">تعديل</button><button class="btn sm ghost" data-act="dup" data-id="${q.id}">نسخ</button><button class="btn sm ghost danger" data-act="del" data-id="${q.id}">حذف</button></div></article>`}).join('')}</div>`
- :`<div class="card empty"><h3>لا توجد مسابقات بعد</h3><p style="margin:8px 0 16px">ابدأ بإنشاء أول مسابقة</p><button class="btn pri" data-act="new">+ مسابقة جديدة</button></div>`}
- ${S.quizzes.some(q=>q.id==='demo1')?'<p class="sm mute" style="margin-top:16px">مسابقة العلوم مثال جاهز للتجربة، ويمكنك حذفها.</p>':''}
+ ${qs.length?`<div class="grid g3">${qs.map(q=>qCard(q)).join('')}</div>`:`<div class="card empty"><h3>لا توجد مسابقات بعد</h3><p style="margin:8px 0 16px">أنشئ مسابقة جديدة، أو انسخ واحدة من مكتبة المدرسة</p><div class="row" style="justify-content:center"><button class="btn pri" data-act="new">+ مسابقة جديدة</button><button class="btn" data-go="library">تصفح المكتبة</button></div></div>`}
  </main>`;
 }
 const timerLabel=s=>s.timer==='total'?`${s.total} دقيقة`:s.timer==='per'?`${s.per} ثانية لكل سؤال`:'بدون وقت';
+
+/* ---------- library ---------- */
+function vLibrary(){
+ const L=S.lib,t=norm(L.q);
+ const all=S.quizzes.filter(q=>q.shared&&q.questions.length);
+ const list=all.filter(q=>(!L.subject||q.subject===L.subject)&&(!L.grade||q.grade===L.grade)&&(!t||norm(q.title+' '+q.desc+' '+q.owner+' '+q.subject).includes(t)))
+  .sort((a,b)=>L.sort==='new'?b.created-a.created:(b.plays||0)-(a.plays||0));
+ const subs=SUBJECTS.filter(x=>all.some(q=>q.subject===x));
+ return `${topbar()}<main><div class="head"><div><h2>مكتبة المدرسة</h2><p>كل المسابقات التي شاركها معلمو المدرسة. شغّلها مباشرة، أو انسخها إلى مسابقاتك لتعدّل عليها.</p></div></div>
+ <div class="card grid" style="margin-bottom:24px"><div class="grid g2"><div><label for="lq">بحث</label><input id="lq" type="search" value="${esc(L.q)}" placeholder="اسم المسابقة أو المعلم أو الموضوع"></div>
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px"><div><label for="lg">الصف</label><select id="lg"><option value="0">كل الصفوف</option>${GRADES.map((g,k)=>`<option value="${k+1}" ${L.grade===k+1?'selected':''}>الصف ${g}</option>`).join('')}</select></div>
+  <div><label for="ls">الترتيب</label><select id="ls"><option value="pop">الأكثر استخداماً</option><option value="new" ${L.sort==='new'?'selected':''}>الأحدث</option></select></div></div></div>
+  <div class="chips"><button class="btn sm ${!L.subject?'pri':''}" data-act="libSub" data-v="">كل المواد</button>${subs.map(x=>`<button class="btn sm ${L.subject===x?'pri':''}" data-act="libSub" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>
+ <p class="mute" style="margin-bottom:12px">${list.length} مسابقة</p>
+ ${list.length?`<div class="grid g3">${list.map(q=>qCard(q,true)).join('')}</div>`:`<div class="card empty"><h3>لا توجد نتائج</h3><p>جرّب كلمة بحث أخرى أو غيّر المادة والصف</p></div>`}
+ ${all.some(q=>/مثال/.test(q.owner))?'<p class="sm mute" style="margin-top:16px">المسابقات المكتوب بجانبها (مثال) نماذج للتجربة.</p>':''}</main>`;
+}
 
 /* ---------- editor ---------- */
 function blankQ(type){
@@ -280,11 +319,16 @@ function vEdit(){
  <button class="btn" data-act="preview">معاينة كطالب</button><button class="btn pri" data-act="share" data-id="${q.id}">تشغيل المسابقة</button></div>
  <div class="ed"><div>
   <div class="card grid" style="margin-bottom:16px"><div><label for="qt">عنوان المسابقة</label><input id="qt" data-f="title" value="${esc(q.title)}" placeholder="مثال: مسابقة اللغة العربية – الصف الخامس"></div>
-  <div><label for="qd">وصف قصير (اختياري)</label><input id="qd" data-f="desc" value="${esc(q.desc)}" placeholder="مثال: الوحدة الأولى"></div></div>
+  <div><label for="qd">وصف قصير (اختياري)</label><input id="qd" data-f="desc" value="${esc(q.desc)}" placeholder="مثال: الوحدة الأولى"></div>
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px"><div><label for="qs">المادة</label><select id="qs" data-f="subject"><option value="">اختر المادة</option>${SUBJECTS.map(x=>`<option ${q.subject===x?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div><label for="qg">الصف</label><select id="qg" data-f="grade"><option value="0">كل الصفوف</option>${GRADES.map((g,k)=>`<option value="${k+1}" ${q.grade===k+1?'selected':''}>الصف ${g}</option>`).join('')}</select></div></div></div>
   ${q.questions.map(qEditor).join('')}
   <div class="card"><h3 style="margin-bottom:12px">أضف سؤالاً</h3><div class="types">${Object.entries(TYPES).map(([k,t],j)=>`<button data-act="addQ" data-t="${k}" style="border-inline-start:4px solid ${COLORS[j]}"><b>${t.n}</b><span>${t.d}</span></button>`).join('')}</div></div>
  </div>
- <aside class="side"><div class="card"><h3 style="margin-bottom:12px">الوقت</h3>
+ <aside class="side"><div class="card"><h3 style="margin-bottom:8px">المكتبة</h3>
+  <label class="chk"><input type="checkbox" data-f="shared" ${q.shared?'checked':''}> مشاركة في مكتبة المدرسة</label>
+  <p class="sm mute">${q.shared?'يستطيع كل معلمي المدرسة تشغيلها ونسخها. التعديل لك وحدك.':'خاصة بك، لا يراها غيرك.'}</p></div>
+ <div class="card"><h3 style="margin-bottom:12px">الوقت</h3>
   <div class="seg">${[['none','بدون'],['total','للمسابقة'],['per','لكل سؤال']].map(([v,t])=>`<button class="${s.timer===v?'on':''}" data-act="timer" data-v="${v}">${t}</button>`).join('')}</div>
   ${s.timer==='total'?`<label style="margin-top:12px">المدة بالدقائق</label><input type="number" min="1" data-f="total" value="${s.total}">`:''}
   ${s.timer==='per'?`<label style="margin-top:12px">الثواني لكل سؤال</label><input type="number" min="5" data-f="per" value="${s.per}">`:''}
@@ -299,7 +343,9 @@ function vEdit(){
 function onEditInput(e){
  const el=e.target,f=el.dataset.f;if(!f||view!=='edit')return;
  const q=cur,i=+el.dataset.q,j=+el.dataset.j,Q=q.questions[i];
- if(f==='title'||f==='desc')q[f]=el.value;
+ if(f==='title'||f==='desc'||f==='subject')q[f]=el.value;
+ else if(f==='grade')q.grade=+el.value;
+ else if(f==='shared'){q.shared=el.checked;save();render(true);return}
  else if(f==='total'||f==='per')q.settings[f]=Math.max(1,+el.value||1);
  else if(['shuffleQ','shuffleO','showAnswers'].includes(f))q.settings[f]=el.checked;
  else if(f==='text')Q.text=el.value;
@@ -324,7 +370,7 @@ function vShare(){
   ['flash','c3','بطاقات مراجعة','بطاقات تنقلب لتظهر الإجابة، مناسبة للمذاكرة.','افتح البطاقات'],
   ['print','c4','نسخة ورقية','طباعة الأسئلة مع ورقة إجابة.','اطبع']
  ];
- return `${topbar()}<main><div class="head"><div><h2>${esc(q.title||'بدون عنوان')}</h2><p>${q.questions.length} سؤال · ${timerLabel(q.settings)}</p></div><span class="sp"></span><button class="btn" data-act="edit" data-id="${q.id}">تعديل</button></div>
+ return `${topbar()}<main><div class="head"><div><h2>${esc(q.title||'بدون عنوان')}</h2><p>${q.questions.length} سؤال · ${timerLabel(q.settings)}</p></div><span class="sp"></span>${q.owner===S.teacher?`<button class="btn" data-act="edit" data-id="${q.id}">تعديل</button>`:`<span class="sm mute">من مكتبة المدرسة · ${esc(q.owner)}</span><button class="btn" data-act="dup" data-id="${q.id}">نسخ إلى مسابقاتي</button>`}</div>
  <div class="grid g2">${modes.map(m=>`<div class="card" style="border-top:6px solid var(--${m[1]})"><h3>${m[2]}</h3><p class="mute" style="margin:8px 0 16px">${m[3]}</p><button class="btn pri" data-act="mode" data-v="${m[0]}">${m[4]}</button></div>`).join('')}</div>
  <div class="card" style="margin-top:24px"><h3>رابط الطلاب</h3><p class="mute" style="margin-top:8px">في هذه النسخة التجريبية يحل الطلاب على الجهاز نفسه. بعد ربط الموقع بقاعدة بيانات ونشره، سيظهر هنا رابط ترسله للطلاب، وتصل نتائجهم إليك مباشرة.</p></div></main>`;
 }
@@ -500,7 +546,7 @@ function doGroups(){
 /* ---------- results ---------- */
 function vResults(){
  const rs=[...S.results].sort((a,b)=>b.date-a.date);
- const byQ=S.quizzes.map(q=>({q,rs:rs.filter(r=>r.quiz===q.id)})).filter(x=>x.rs.length);
+ const byQ=S.quizzes.filter(q=>q.owner===S.teacher).map(q=>({q,rs:rs.filter(r=>r.quiz===q.id)})).filter(x=>x.rs.length);
  return `${topbar()}<main><div class="head"><div><h2>النتائج</h2><p>${rs.length} مشاركة</p></div></div>
  ${byQ.length?byQ.map(({q,rs})=>{const avg=Math.round(rs.reduce((a,r)=>a+(r.max?r.got/r.max:0),0)/rs.length*100);
   return `<div class="card" style="margin-bottom:24px"><div class="row" style="margin-bottom:12px"><h3>${esc(q.title)}</h3><span class="pill">المتوسط ${avg}%</span><span class="sp"></span><button class="btn sm" data-act="csv" data-id="${q.id}">نسخ للإكسل</button></div>
@@ -513,7 +559,7 @@ function vResults(){
 function render(keepScroll){
  const y=scrollY;
  if(!S.teacher){app.innerHTML=vLogin();return}
- const V={home:vHome,edit:vEdit,share:vShare,solo:vSolo,live:vLive,flash:vFlash,print:vPrint,groups:vGroups,results:vResults}[view]||vHome;
+ const V={home:vHome,edit:vEdit,share:vShare,solo:vSolo,live:vLive,flash:vFlash,print:vPrint,groups:vGroups,results:vResults,library:vLibrary}[view]||vHome;
  app.innerHTML=V();
  if(keepScroll)scrollTo(0,y);
  if(view==='solo')tickSolo();if(view==='live')tickLive();
@@ -530,6 +576,9 @@ app.addEventListener('submit',e=>{
  if(e.target.id==='nameF'){run.name=$('#sn').value.trim();run.cls=$('#sc').value.trim();run.phase='q';run.started=run.qStart=Date.now();render()}
 });
 app.addEventListener('input',e=>{
+ if(e.target.id==='lq'){S.lib.q=e.target.value;save();const pos=e.target.selectionStart;render(true);const el=$('#lq');el.focus();el.setSelectionRange(pos,pos);return}
+ if(e.target.id==='lg'){S.lib.grade=+e.target.value;save();render(true);return}
+ if(e.target.id==='ls'){S.lib.sort=e.target.value;save();render(true);return}
  if(e.target.id==='ppl'){S.people=e.target.value;save();return}
  if(e.target.id==='gNum'){S.groupN=Math.max(2,Math.min(50,+e.target.value||2));save();return}
  if(e.target.dataset.tn!=null){run.teams[+e.target.dataset.tn].name=e.target.value;return}
@@ -544,15 +593,15 @@ app.addEventListener('change',e=>{
 });
 app.addEventListener('click',e=>{
  const b=e.target.closest('[data-go],[data-act]');if(!b||b.disabled)return;
- if(b.dataset.go){if(view==='edit'||view==='groups'||view==='results'||view==='home'||view==='share'||view==='print'||confirmLeave())go(b.dataset.go);return}
+ if(b.dataset.go){if(view==='edit'||view==='groups'||view==='results'||view==='home'||view==='share'||view==='print'||view==='library'||confirmLeave())go(b.dataset.go);return}
  const a=b.dataset.act,d=b.dataset,Q=cur&&cur.questions?cur.questions[+d.q]:null;
  const R=()=>{save();render(true)};
  switch(a){
   case'logout':S.teacher='';save();render();break;
-  case'new':{const q={id:uid(),owner:S.teacher,title:'',desc:'',created:Date.now(),settings:{timer:'total',total:10,per:30,shuffleQ:false,shuffleO:true,showAnswers:true},questions:[blankQ('mcq')]};S.quizzes.unshift(q);save();go('edit',q);break}
-  case'edit':go('edit',findQ(d.id));break;
+  case'new':{const q={id:uid(),owner:S.teacher,title:'',desc:'',subject:'',grade:0,shared:true,plays:0,created:Date.now(),settings:{timer:'total',total:10,per:30,shuffleQ:false,shuffleO:true,showAnswers:true},questions:[blankQ('mcq')]};S.quizzes.unshift(q);save();go('edit',q);break}
+  case'edit':{const q=findQ(d.id);if(q.owner!==S.teacher){toast('لا يمكنك تعديل مسابقة معلم آخر، انسخها أولاً');break}go('edit',q);break}
   case'share':go('share',findQ(d.id));break;
-  case'dup':{const q=JSON.parse(JSON.stringify(findQ(d.id)));q.id=uid();q.title+=' (نسخة)';q.questions.forEach(x=>x.id=uid());S.quizzes.unshift(q);R();toast('تم نسخ المسابقة');break}
+  case'dup':{const o=findQ(d.id),mine=o.owner===S.teacher,q=JSON.parse(JSON.stringify(o));q.id=uid();q.owner=S.teacher;q.plays=0;q.created=Date.now();q.shared=false;if(mine)q.title+=' (نسخة)';q.questions.forEach(x=>x.id=uid());S.quizzes.unshift(q);save();if(mine){render(true);toast('تم نسخ المسابقة')}else{go('edit',q);toast('أصبحت نسخة خاصة بك، عدّلها كما تريد')}break}
   case'del':confirmBox('حذف هذه المسابقة نهائياً؟',()=>{S.quizzes=S.quizzes.filter(q=>q.id!==d.id);S.results=S.results.filter(r=>r.quiz!==d.id);R()});break;
   case'addQ':cur.questions.push(blankQ(d.t));save();render(true);setTimeout(()=>document.getElementById('q-'+cur.questions.at(-1).id)?.scrollIntoView({behavior:'smooth',block:'center'}),30);break;
   case'rmQ':confirmBox('حذف هذا السؤال؟',()=>{cur.questions.splice(+d.q,1);R()});break;
@@ -566,7 +615,7 @@ app.addEventListener('click',e=>{
   case'rmImg':delete Q.img;R();break;
   case'timer':cur.settings.timer=d.v;R();break;
   case'preview':startSolo(true);break;
-  case'mode':({solo:()=>startSolo(false),live:startLive,flash:startFlash,print:()=>go('print')})[d.v]();break;
+  case'mode':cur.plays=(cur.plays||0)+1;save();({solo:()=>startSolo(false),live:startLive,flash:startFlash,print:()=>go('print')})[d.v]();break;
   case'doPrint':try{print()}catch(err){toast('الطباعة غير متاحة في هذه المعاينة')}break;
   case'exitRun':clearInterval(timerId);go(run&&run.preview?'edit':'share');break;
   case'again':startSolo(run.preview);break;
@@ -585,6 +634,7 @@ app.addEventListener('click',e=>{
   case'flFlip':run.flip=!run.flip;render(true);break;
   case'flMove':run.i+=+d.d;run.flip=false;render(true);break;
   case'flShuf':run.qs=shuffle(run.qs);run.i=0;run.flip=false;render(true);break;
+  case'libSub':S.lib.subject=d.v;save();render(true);break;
   case'gN':S.groupN=+d.v;save();render(true);break;
   case'gGo':S.people=$('#ppl').value;doGroups();break;
   case'gCopy':copy(S.lastGroups.map((m,k)=>`المجموعة ${k+1}: ${m.join('، ')}`).join('\n'));break;
