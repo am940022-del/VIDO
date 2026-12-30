@@ -30,21 +30,31 @@ class Conflict extends Error {}
 const KEY = 'afifa-impact-v1', CODE = 'afifa-impact-code';
 const Store = {
   mode: 'local', items: [],
+  async sheet(path, opt) { // Google يقبل طلبًا بسيطًا من نوع نص فقط
+    const id = path.split('/')[1], action = { PUT: 'save', DELETE: 'delete' }[opt.method] || 'list';
+    const res = await fetch(BACKEND_URL, { method: 'POST', body: JSON.stringify({ code: sessionStorage.getItem(CODE) || '', action, id: id && decodeURIComponent(id), item: opt.body && JSON.parse(opt.body) }) });
+    const r = await res.json();
+    if (r.status === 409) throw new Conflict();
+    if (r.status !== 200) throw Object.assign(new Error('http'), { status: r.status });
+    return r.data;
+  },
   async api(path, opt = {}) {
+    if (this.mode === 'sheet') return this.sheet(path, opt);
     const res = await fetch('api/' + path, { ...opt, headers: { 'content-type': 'application/json', 'x-school-code': encodeURIComponent(sessionStorage.getItem(CODE) || '') } });
     if (res.status === 409) throw new Conflict();
     if (!res.ok) throw Object.assign(new Error('http'), { status: res.status });
     return res.json();
   },
   async init() {
-    if (location.protocol.startsWith('http')) {
+    if (BACKEND_URL) this.mode = 'sheet';
+    else if (location.protocol.startsWith('http')) {
       try { const r = await fetch('api/health'); if (r.ok && (await r.json()).app === 'impact') this.mode = 'server'; } catch { }
     }
     await this.load();
   },
   async load() {
     let raw = [];
-    if (this.mode === 'server') raw = await this.api('initiatives');
+    if (this.mode !== 'local') raw = await this.api('initiatives');
     else try { raw = JSON.parse(localStorage.getItem(KEY)) || []; } catch { }
     if (!Array.isArray(raw)) raw = [];
     this.items = raw.map(normalize).filter(Boolean);
@@ -52,17 +62,17 @@ const Store = {
   persist(next) { localStorage.setItem(KEY, JSON.stringify(next)); this.items = next; },
   async save(i) {
     i = { ...i, updatedAt: Date.now() };
-    if (this.mode === 'server') i = normalize(await this.api('initiatives/' + encodeURIComponent(i.id), { method: 'PUT', body: JSON.stringify(i) }));
+    if (this.mode !== 'local') i = normalize(await this.api('initiatives/' + encodeURIComponent(i.id), { method: 'PUT', body: JSON.stringify(i) }));
     else await this.load(); // قد تكون نافذة أخرى حفظت بيانات جديدة
     const rest = this.items.filter(x => x.id !== i.id);
-    this.mode === 'server' ? this.items = [i, ...rest] : this.persist([i, ...rest]);
+    this.mode !== 'local' ? this.items = [i, ...rest] : this.persist([i, ...rest]);
     return i;
   },
   async remove(id) {
-    if (this.mode === 'server') await this.api('initiatives/' + encodeURIComponent(id), { method: 'DELETE' });
+    if (this.mode !== 'local') await this.api('initiatives/' + encodeURIComponent(id), { method: 'DELETE' });
     else await this.load();
     const rest = this.items.filter(x => x.id !== id);
-    this.mode === 'server' ? this.items = rest : this.persist(rest);
+    this.mode !== 'local' ? this.items = rest : this.persist(rest);
   },
 };
 async function guard(fn) {
@@ -262,7 +272,7 @@ main.addEventListener('paste', e => {
 });
 main.addEventListener('submit', e => {
   e.preventDefault();
-  if (e.target.id === 'login') { sessionStorage.setItem(CODE, e.target.code.value); return Store.load().then(render, x => login(x.status === 401 ? 'الرمز غير صحيح.' : x.status === 429 ? 'محاولات كثيرة. انتظر دقيقة ثم حاول.' : 'تعذر الاتصال بالخادم.')); }
+  if (e.target.id === 'login') { sessionStorage.setItem(CODE, e.target.code.value.trim()); const b = $('button', e.target); b.disabled = true; b.textContent = 'جارٍ الدخول…'; return Store.load().then(render, x => login(x.status === 401 ? 'الرمز غير صحيح.' : x.status === 429 ? 'محاولات كثيرة. انتظر دقيقة ثم حاول.' : 'تعذر الاتصال بالخادم.')); }
   const miss = ['title', 'specialty'].find(k => !draft[k].trim());
   if (miss) { toast(miss === 'title' ? 'اكتب اسم المبادرة' : 'اختر التخصص'); return $(`[data-p="${miss}"]`).focus(); }
   const btn = $('.bar .pri'); btn.disabled = true;
@@ -276,4 +286,5 @@ const tip = $('#tip');
 document.addEventListener('pointerover', e => { const t = e.target.closest?.('[data-tip]'); if (!t) { tip.hidden = true; return; } tip.textContent = t.dataset.tip; tip.hidden = false; const r = t.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; tip.style.top = (r.top - h - 8 < 0 ? r.bottom + 8 : r.top - h - 8) + 'px'; });
 addEventListener('scroll', () => { tip.hidden = true; }, true);
 
+main.innerHTML = '<p class="muted">جارٍ تحميل المبادرات…</p>';
 Store.init().then(() => { current = location.hash || '#/'; render(); }, e => e.status === 401 || e.status === 429 ? login() : (main.innerHTML = '<div class="card"><h1>تعذر الاتصال بالخادم</h1><p>أعد تحميل الصفحة بعد قليل.</p></div>'));

@@ -7,6 +7,11 @@
    - يحتاج إلى استضافة تدعم Node 20 فأحدث، مع قرص دائم و HTTPS. حدد مكان الملف بالمتغير `DATA_FILE`، وخذ منه نسخة احتياطية دورية.
    - كل من يملك الرمز يستطيع العرض والتعديل والحذف، ويرى أسماء الطلبة إن أُدخلت.
 
+3. **GitHub Pages مع جدول Google (رابط واحد للجميع):**
+   - أنشئ جدول Google، ثم **ملحقات > Apps Script**، والصق `google-sheet/Code.gs` وغيّر `SCHOOL_CODE`. لا ترفع الرمز إلى GitHub.
+   - **نشر > نشر جديد > تطبيق ويب**، التنفيذ باسمك، والوصول «أي شخص». ضع الرابط المنتهي بـ `/exec` في `src/config.js` ثم `npm run build`.
+   - في GitHub: **Settings > Pages > Deploy from a branch**، واختر الفرع والمجلد `/docs`.
+
 ## التطوير
 `npm run build` يجمع `src/` في `dist/index.html`، و`npm test` يقارن الحسابات بنتائج SciPy و statsmodels ويختبر الخادم. لا توجد اعتمادات خارجية.
 الخطوط IBM Plex Sans Arabic و Alexandria برخصة SIL OFL 1.1.
