@@ -1,0 +1,2 @@
+{ "name": "impact-platform", "private": true, "type": "commonjs", "engines": { "node": ">=20" },
+  "scripts": { "build": "node build.mjs", "start": "node server.mjs", "test": "node --test test/*.test.js" } }
