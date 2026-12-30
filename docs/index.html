@@ -532,9 +532,14 @@ function normalize(o) {
 }
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 class Conflict extends Error {}
+// نسخة للإرسال أو النشر: بلا أسماء طلبة
+const nameless = i => ({ ...i, measures: i.measures.map(m => m.type === 'test' ? { ...m, rows: m.rows.map(r => ({ ...r, name: '' })), ctrl: m.ctrl.map(r => ({ ...r, name: '' })) } : m) });
+const UPLOAD = 'https://github.com/am940022-del/VIDO/upload/claude/beautiful-hamilton-e1q7ow/docs';
+const GONE = 'afifa-impact-deleted', readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
 const KEY = 'afifa-impact-v1', CODE = 'afifa-impact-code';
 const Store = {
-  mode: 'local', items: [],
+  mode: 'local', items: [], published: [],
+  isPublic(i) { return this.published.some(p => p.id === i.id && p.updatedAt >= i.updatedAt); },
   async sheet(path, opt) { // Google يقبل طلبًا بسيطًا من نوع نص فقط
     const id = path.split('/')[1], action = { PUT: 'save', DELETE: 'delete' }[opt.method] || 'list';
     const res = await fetch(BACKEND_URL, { method: 'POST', body: JSON.stringify({ code: sessionStorage.getItem(CODE) || '', action, id: id && decodeURIComponent(id), item: opt.body && JSON.parse(opt.body) }) });
@@ -555,18 +560,28 @@ const Store = {
     else if (location.protocol.startsWith('http')) {
       try { const r = await fetch('api/health'); if (r.ok && (await r.json()).app === 'impact') this.mode = 'server'; } catch { }
     }
+    if (this.mode === 'local' && location.protocol.startsWith('http')) {
+      try { const r = await fetch('data.json', { cache: 'no-cache' }), a = r.ok ? await r.json() : []; if (Array.isArray(a)) this.published = a.map(normalize).filter(Boolean); } catch { }
+    }
     await this.load();
   },
   async load() {
     let raw = [];
     if (this.mode !== 'local') raw = await this.api('initiatives');
-    else try { raw = JSON.parse(localStorage.getItem(KEY)) || []; } catch { }
+    else raw = readLS(KEY, []);
     if (!Array.isArray(raw)) raw = [];
     this.items = raw.map(normalize).filter(Boolean);
+    if (this.mode === 'local') { // الأحدث يغلب، والنسخة المحلية عند التساوي
+      const gone = readLS(GONE, {});
+      for (const p of this.published) {
+        const k = this.items.findIndex(i => i.id === p.id);
+        if (k < 0) { if (!(gone[p.id] >= p.updatedAt)) this.items.push(p); } else if (p.updatedAt > this.items[k].updatedAt) this.items[k] = p;
+      }
+    }
   },
-  persist(next) { localStorage.setItem(KEY, JSON.stringify(next)); this.items = next; },
-  async save(i) {
-    i = { ...i, updatedAt: Date.now() };
+  persist(next) { localStorage.setItem(KEY, JSON.stringify(next.filter(i => !this.published.includes(i)))); this.items = next; },
+  async save(i, keepTime) {
+    i = { ...i, updatedAt: keepTime && i.updatedAt || Date.now() };
     if (this.mode !== 'local') i = normalize(await this.api('initiatives/' + encodeURIComponent(i.id), { method: 'PUT', body: JSON.stringify(i) }));
     else await this.load(); // قد تكون نافذة أخرى حفظت بيانات جديدة
     const rest = this.items.filter(x => x.id !== i.id);
@@ -575,7 +590,7 @@ const Store = {
   },
   async remove(id) {
     if (this.mode !== 'local') await this.api('initiatives/' + encodeURIComponent(id), { method: 'DELETE' });
-    else await this.load();
+    else { await this.load(); localStorage.setItem(GONE, JSON.stringify({ ...readLS(GONE, {}), [id]: Date.now() })); }
     const rest = this.items.filter(x => x.id !== id);
     this.mode !== 'local' ? this.items = rest : this.persist(rest);
   },
@@ -613,7 +628,7 @@ const filt = { q: '', s: '' };
 const filtered = () => { const q = filt.q.trim(), a = Store.items.filter(i => (!filt.s || i.specialty === filt.s) && (!q || [i.title, i.summary, i.owner, i.specialty].some(x => x.includes(q)))); return a.length ? list(a) : '<p class="muted">لا توجد مبادرات مطابقة. غيّر كلمة البحث أو التخصص.</p>'; };
 function all() {
   return `<div class="stack"><div class="row sp"><h1>المبادرات</h1><div class="row"><button class="btn" data-act="export">تصدير نسخة</button><label class="btn" tabindex="0">استيراد نسخة<input type="file" accept=".json" data-file="backup" hidden></label></div></div>
-  ${Store.mode === 'local' ? '<p class="small muted">البيانات محفوظة في هذا المتصفح فقط. لجمع مبادرات التخصصات: يصدّر كل تخصص نسخته، ثم تُستورد هنا فتُدمج.</p>' : ''}
+  ${Store.mode === 'local' ? '<details class="card"><summary>كيف تظهر المبادرة للجميع؟</summary><ol class="notes"><li>يحفظ التخصص مبادرته، ثم يضغط في صفحتها «تنزيل ملف المبادرة» ويرسله إلى المشرف على المنصة.</li><li>يستورد المشرف الملفات هنا بزر «استيراد نسخة»، فتُدمج.</li><li>يضغط المشرف «تجهيز ملف النشر»، ثم يرفع الملف <bdi>data.json</bdi> إلى GitHub.</li></ol><p class="small muted">ملف النشر لا يشمل الأمثلة ولا أسماء الطلبة. وما يُنشر يستطيع أي شخص رؤيته، فراجع النصوص والأقوال أولًا.</p><div class="row" style="margin-top:16px"><button class="btn" data-act="publish">تجهيز ملف النشر</button><a class="btn quiet" href="${UPLOAD}" target="_blank" rel="noopener">فتح صفحة الرفع في GitHub</a></div></details>' : ''}
   ${Store.items.length ? `<div class="form"><label class="fld"><span>بحث</span><input data-filter="q" value="${esc(filt.q)}" type="search"></label><label class="fld"><span>التخصص</span><select data-filter="s"><option value="">كل التخصصات</option>${[...new Set(Store.items.map(i => i.specialty))].map(s => `<option ${s === filt.s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select></label></div><div class="card" id="list">${filtered()}</div>` : '<div class="card stack"><p>لم تُسجل مبادرات بعد.</p><a class="btn pri" href="#/new">أضف أول مبادرة</a></div>'}</div>`;
 }
 
@@ -640,7 +655,8 @@ function analysisView(m, r, full) {
 function report(i) {
   const sec = (t, k) => i[k] ? `<div><h3>${t}</h3><p class="pre">${esc(i[k])}</p></div>` : '', text = i.impact || Analysis.impactText(i);
   return `<article class="stack-l"><header><div class="row">${demoChip(i)}</div><h1>${esc(i.title)}</h1><p class="muted">${[i.specialty, i.owner, i.target, i.count && `عدد المستفيدين: ${i.count}`, i.period].filter(Boolean).map(esc).join('، ')}</p>
-  <div class="row noprint" style="margin-top:16px"><button class="btn pri" data-act="print">طباعة أو حفظ PDF</button><a class="btn" href="#/edit/${encodeURIComponent(i.id)}">تعديل</a><button class="btn del" data-act="delete" data-id="${esc(i.id)}">حذف</button></div></header>
+  <div class="row noprint" style="margin-top:16px"><button class="btn pri" data-act="print">طباعة أو حفظ PDF</button><a class="btn" href="#/edit/${encodeURIComponent(i.id)}">تعديل</a><button class="btn del" data-act="delete" data-id="${esc(i.id)}">حذف</button></div>
+  ${Store.mode === 'local' && !i.demo && !Store.isPublic(i) ? `<div class="live noprint stack" style="margin-top:16px;background:#fbf2dc"><p>هذه النسخة محفوظة في جهازك فقط. لتظهر للجميع، نزّل ملفها وأرسله إلى المشرف على المنصة.</p><button class="btn" data-act="send" data-id="${esc(i.id)}">تنزيل ملف المبادرة</button></div>` : ''}</header>
   <section class="card stack">${sec('نبذة عن المبادرة', 'summary')}${sec('الأهداف', 'goals')}${sec('خطوات التنفيذ', 'steps')}${/^https?:\/\//i.test(i.link) ? `<p><a href="${esc(i.link)}" target="_blank" rel="noopener noreferrer">الشواهد والصور</a></p>` : ''}</section>
   ${text ? `<section class="card stack"><h2>الأثر</h2><p class="pre">${esc(text)}</p></section>` : ''}
   ${results(i).map(({ m, r }) => `<section class="card stack"><div><h2>${esc(m.title || TYPES[m.type][0])}</h2><p class="small muted">${TYPES[m.type][0]}${m.type === 'test' ? '، ' + DESIGNS[m.design][0] : ''}</p></div>${analysisView(m, r, true)}</section>`).join('') || '<section class="card stack"><p>لم تُضف أداة قياس لهذه المبادرة بعد.</p></section>'}
@@ -726,6 +742,8 @@ const actions = {
   'clear-demo': () => guard(async () => { for (const i of Store.items.filter(i => i.demo)) await Store.remove(i.id); render(); toast('حُذفت الأمثلة'); }),
   delete: b => { const i = Store.items.find(x => x.id === b.dataset.id); if (i && confirm(`هل تريد حذف مبادرة «${i.title}»؟`)) guard(async () => { await Store.remove(i.id); location.hash = '#/all'; toast('حُذفت المبادرة'); }); },
   export: () => download(`مبادرات-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(Store.items, null, 1), 'application/json'),
+  send: b => { const i = Store.items.find(x => x.id === b.dataset.id); download(`مبادرة-${i.title.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60)}.json`, JSON.stringify([nameless(i)], null, 1), 'application/json'); },
+  publish: () => { const a = Store.items.filter(i => !i.demo).map(nameless); if (!a.length && !confirm('لا توجد مبادرات غير الأمثلة. هل تريد ملفًا فارغًا؟')) return; download('data.json', JSON.stringify(a, null, 1), 'application/json'); toast(`جُهز الملف وفيه ${a.length} من المبادرات`, 5000); },
   template: () => download('قالب-الدرجات.csv', '\ufeffالاسم,القبلي,البعدي,المجموعة\r\nطالب 1,10,15,تجريبية\r\nطالب 2,11,12,ضابطة\r\n', 'text/csv'),
   tab: b => { tab[b.dataset.k] = b.dataset.v; redraw(+b.dataset.k, `[data-v="${b.dataset.v}"]`); },
   'add-rows': b => { const m = draft.measures[b.dataset.k], k = b.dataset.key, n = m[k].length; m[k].push(...blanks(m.type, +b.dataset.n)); dirty = true; redraw(+b.dataset.k, `[data-p^="${b.dataset.k}.${k}.${n}."]`); },
@@ -755,7 +773,7 @@ main.addEventListener('change', async e => {
     if (t.dataset.file === 'backup') {
       const a = JSON.parse(await file.text()); if (!Array.isArray(a)) throw 0;
       let added = 0, updated = 0, kept = 0;
-      await guard(async () => { for (const i of a.map(normalize).filter(x => x && x.title)) { const old = Store.items.find(x => x.id === i.id); if (old && old.updatedAt >= i.updatedAt) { kept++; continue; } await Store.save({ ...i, rev: old ? old.rev : 0 }); old ? updated++ : added++; } render(); toast(`أُضيفت ${added}، حُدّثت ${updated}، بقيت كما هي ${kept}`); });
+      await guard(async () => { for (const i of a.map(normalize).filter(x => x && x.title)) { const old = Store.items.find(x => x.id === i.id); if (old && old.updatedAt >= i.updatedAt) { kept++; continue; } await Store.save({ ...i, rev: old ? old.rev : 0 }, true); old ? updated++ : added++; } render(); toast(`أُضيفت ${added}، حُدّثت ${updated}، بقيت كما هي ${kept}`); });
     } else {
       const k = +t.dataset.k, m = draft.measures[k], r = Importer.map(await Importer.read(file), m.design === 'postonly');
       if (!r.found || !(r.main.length + r.ctrl.length)) return toast('لم نجد أعمدة الدرجات. سمِّ الأعمدة: الاسم، القبلي، البعدي.', 6000);
